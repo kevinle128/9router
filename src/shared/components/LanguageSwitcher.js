@@ -2,17 +2,9 @@
 
 import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { LOCALES, LOCALE_COOKIE, normalizeLocale } from "@/i18n/config";
+import { LOCALES } from "@/i18n/config";
+import { getPreferredLocale, savePreferredLocale } from "@/i18n/preference";
 import { reloadTranslations } from "@/i18n/runtime";
-
-function getLocaleFromCookie() {
-  if (typeof document === "undefined") return "en";
-  const cookie = document.cookie
-    .split(";")
-    .find((c) => c.trim().startsWith(`${LOCALE_COOKIE}=`));
-  const value = cookie ? decodeURIComponent(cookie.split("=")[1]) : "en";
-  return normalizeLocale(value);
-}
 
 // Locale display names and flags - will be translated by runtime i18n
 const getLocaleInfo = (locale) => {
@@ -39,6 +31,7 @@ const getLocaleInfo = (locale) => {
     "tl": { name: "Tagalog", flag: "🇵🇭" },
     "id": { name: "Indonesia", flag: "🇮🇩" },
     "th": { name: "ไทย", flag: "🇹🇭" },
+    "km": { name: "ខ្មែរ", flag: "🇰🇭" },
     "hi": { name: "हिन्दी", flag: "🇮🇳" },
     "bn": { name: "বাংলা", flag: "🇧🇩" },
     "ur": { name: "اردو", flag: "🇵🇰" },
@@ -49,7 +42,8 @@ const getLocaleInfo = (locale) => {
     "hu": { name: "Magyar", flag: "🇭🇺" },
     "fi": { name: "Suomi", flag: "🇫🇮" },
     "da": { name: "Dansk", flag: "🇩🇰" },
-    "no": { name: "Norsk", flag: "🇳🇴" }
+    "no": { name: "Norsk", flag: "🇳🇴" },
+    "fa": { name: "فارسی", flag: "🇮🇷" }
   };
   return locales[locale] || { name: locale, flag: "🌐" };
 };
@@ -62,16 +56,16 @@ export default function LanguageSwitcher({ className = "", isOpen: controlledOpe
 
   const isControlled = typeof controlledOpen === "boolean";
   const isOpen = isControlled ? controlledOpen : internalOpen;
-  const setIsOpen = (value) => {
+  const setIsOpen = (value, nextLocale = locale) => {
     if (isControlled) {
-      if (!value && onClose) onClose(locale);
+      if (!value && onClose) onClose(nextLocale);
     } else {
       setInternalOpen(value);
     }
   };
 
   useEffect(() => {
-    setLocale(getLocaleFromCookie());
+    setLocale(getPreferredLocale());
   }, []);
 
   // Close modal when clicking outside
@@ -91,17 +85,13 @@ export default function LanguageSwitcher({ className = "", isOpen: controlledOpe
     if (nextLocale === locale || isPending) return;
 
     setIsPending(true);
-    setIsOpen(false);
     try {
-      await fetch("/api/locale", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ locale: nextLocale }),
-      });
+      await savePreferredLocale(nextLocale);
       
       // Reload translations without full page reload
       await reloadTranslations();
       setLocale(nextLocale);
+      setIsOpen(false, nextLocale);
     } catch (err) {
       console.error("Failed to set locale:", err);
     } finally {
